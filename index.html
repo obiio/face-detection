@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>FaceGuard - Student Attendance</title>
+  <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/dist/face-api.min.js"></script>
+  <style>
+    :root {
+      --bg: #f4f7fc;
+      --card: #ffffff;
+      --primary: #4361ee;
+      --text: #2b2d42;
+      --success: #06d6a0;
+      --danger: #ef476f;
+      --shadow: 0 10px 30px rgba(67, 97, 238, 0.15);
+    }
+    [data-theme="dark"] {
+      --bg: #121212;
+      --card: #1e1e1e;
+      --text: #e0e0e0;
+      --primary: #4895ff;
+      --shadow: 0 10px 30px rgba(0,0,0,0.4);
+    }
+    * { margin:0; padding:0; box-sizing:border-box; font-family:'Segoe UI',sans-serif; }
+    body { background:var(--bg); color:var(--text); transition:all 0.3s; line-height:1.6; }
+    .container { max-width:1100px; margin:0 auto; padding:20px; }
+    header { text-align:center; padding:40px 20px; }
+    h1 { font-size:2.8rem; color:var(--primary); margin-bottom:10px; }
+    .subtitle { font-size:1.1rem; opacity:0.8; }
+    .theme-toggle { position:fixed; top:20px; right:20px; background:var(--primary); color:white; border:none; width:50px; height:50px; border-radius:50%; cursor:pointer; font-size:1.5rem; z-index:1000; }
+    .nav { display:flex; justify-content:center; gap:15px; margin:40px 0; flex-wrap:wrap; }
+    .btn { padding:12px 28px; border:none; border-radius:50px; font-weight:600; cursor:pointer; transition:0.3s; font-size:0.95rem; }
+    .btn-primary { background:var(--primary); color:white; }
+    .btn-outline { background:transparent; border:2px solid var(--primary); color:var(--primary); }
+    .btn:hover { transform:translateY(-3px); box-shadow:0 8px 20px rgba(67,97,238,0.3); }
+    .card { background:var(--card); border-radius:20px; padding:30px; margin:30px 0; box-shadow:var(--shadow); }
+    .video-wrapper { position:relative; display:inline-block; width:100%; max-width:600px; background:#000; border-radius:16px; overflow:hidden; }
+    #adminVideo, #userVideo { width:100%; display:block; }
+    canvas { position:absolute; top:0; left:0; border-radius:16px; }
+    .status { padding:12px 24px; border-radius:50px; font-weight:600; display:inline-block; margin:15px 0; }
+    .success { background:#d4edda; color:#155724; }
+    .danger { background:#f8d7da; color:#721c24; }
+    .info { background:#d1ecf1; color:#0c5460; }
+    .user-list, .attendance-list { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px,1fr)); gap:20px; margin-top:20px; }
+    .user-card, .attendance-card { background:var(--card); padding:20px; border-radius:16px; text-align:center; box-shadow:var(--shadow); }
+    .user-card img, .attendance-card img { width:80px; height:80px; border-radius:50%; object-fit:cover; margin-bottom:12px; }
+    .hidden { display:none; }
+    footer { text-align:center; padding:40px; opacity:0.7; font-size:0.9rem; }
+    .clear-btn { background:var(--danger); color:white; margin-top:20px; }
+    @media (max-width:768px) {
+      h1 { font-size:2.2rem; }
+      .nav { flex-direction:column; align-items:center; }
+      .btn { width:80%; }
+    }
+  </style>
+</head>
+<body data-theme="light">
+  <button class="theme-toggle" id="themeToggle">Dark Mode</button>
+  
+  <div class="container">
+    <header>
+      <h1>FaceGuard</h1>
+      <p class="subtitle">Smart Student Face Recognition & Attendance System</p>
+    </header>
+
+    <div class="nav">
+      <button class="btn btn-primary" onclick="showSection('home')">Home</button>
+      <button class="btn btn-outline" onclick="showSection('admin')">Admin Panel</button>
+      <button class="btn btn-outline" onclick="showSection('user')">Student Check-in</button>
+      <button class="btn btn-outline" onclick="showSection('log')">Attendance Log</button>
+    </div>
+
+    <!-- HOME -->
+    <div id="home" class="card">
+      <h2 style="text-align:center; margin-bottom:20px;">Welcome to FaceGuard</h2>
+      <p style="text-align:center; font-size:1.1rem;">Secure, fast, and accurate face recognition for student attendance.</p>
+      <div style="text-align:center; margin:30px 0;">
+        <button class="btn btn-primary" onclick="showSection('admin')">Admin Login</button>
+        <button class="btn btn-outline" onclick="showSection('user')">Student Check-in</button>
+        <button class="btn btn-outline" onclick="showSection('log')">View Attendance</button>
+      </div>
+    </div>
+
+    <!-- ADMIN PANEL -->
+    <div id="admin" class="card hidden">
+      <h2>Admin Panel</h2>
+      <p>Register new students by capturing their face.</p>
+      <input type="text" id="studentName" placeholder="Enter Student Name" style="width:100%; padding:14px; border-radius:12px; border:1px solid #ccc; margin:15px 0; font-size:1rem;"/>
+      <div class="video-wrapper">
+        <video id="adminVideo" autoplay muted playsinline></video>
+        <canvas id="adminCanvas"></canvas>
+      </div>
+      <div style="text-align:center; margin-top:20px;">
+        <button class="btn btn-primary" id="captureBtn">Capture & Save Face</button>
+      </div>
+      <div id="adminStatus"></div>
+
+      <h3 style="margin-top:40px;">Registered Students</h3>
+      <div id="registeredUsers" class="user-list"></div>
+    </div>
+
+    <!-- USER ACCESS -->
+    <div id="user" class="card hidden">
+      <h2>Student Check-in</h2>
+      <p>Look at the camera to mark your attendance.</p>
+      <div class="video-wrapper">
+        <video id="userVideo" autoplay muted playsinline></video>
+        <canvas id="userCanvas"></canvas>
+      </div>
+      <div id="userStatus" style="text-align:center; margin-top:20px;"></div>
+      <div id="feedback" style="text-align:center; margin-top:10px;"></div>
+    </div>
+
+    <!-- ATTENDANCE LOG -->
+    <div id="log" class="card hidden">
+      <h2>Today's Attendance Log</h2>
+      <p>Students who have marked attendance today.</p>
+      <div style="text-align:center;">
+        <button class="btn clear-btn" onclick="clearAttendance()">Clear All Records</button>
+      </div>
+      <div id="attendanceList" class="attendance-list"></div>
+      <p id="noAttendance" style="text-align:center; margin-top:30px; opacity:0.7;">No attendance recorded yet.</p>
+    </div>
+  </div>
+
+  <footer>
+    © 2025 FaceGuard | Lagos, Nigeria | Powered by face-api.js
+  </footer>
+
+  <script>
+    const themeToggle = document.getElementById('themeToggle');
+    themeToggle.onclick = () => {
+      const isDark = document.body.getAttribute('data-theme') === 'dark';
+      document.body.setAttribute('data-theme', isDark ? 'light' : 'dark');
+      themeToggle.textContent = isDark ? 'Dark Mode' : 'Light Mode';
+    };
+
+    function showSection(section) {
+      document.querySelectorAll('.card').forEach(c => c.classList.add('hidden'));
+      document.getElementById(section).classList.remove('hidden');
+      stopAllCameras();
+      if (section === 'admin') initCamera('admin');
+      if (section === 'user') initCamera('user');
+      if (section === 'log') displayAttendanceLog();
+    }
+
+    let currentStream = null;
+    function stopAllCameras() {
+      if (currentStream) {
+        currentStream.getTracks().forEach(track => track.stop());
+        currentStream = null;
+      }
+    }
+
+    let labeledDescriptors = [];
+    let faceMatcher = null;
+
+    Promise.all([
+      faceapi.nets.tinyFaceDetector.loadFromUri('https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model/'),
+      faceapi.nets.faceLandmark68Net.loadFromUri('https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model/'),
+      faceapi.nets.faceRecognitionNet.loadFromUri('https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model/'),
+      faceapi.nets.ssdMobilenetv1.loadFromUri('https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model/')
+    ]).then(() => {
+      console.log("Models loaded");
+      loadSavedStudents();
+      showSection('home');
+    });
+
+    function loadSavedStudents() {
+      const saved = localStorage.getItem('faceguard_students');
+      if (saved) {
+        labeledDescriptors = JSON.parse(saved).map(item => 
+          new faceapi.LabeledFaceDescriptors(item.label, item.descriptors.map(d => new Float32Array(d)))
+        );
+        faceMatcher = new faceapi.FaceMatcher(labeledDescriptors, 0.6);
+        displayRegisteredUsers();
+      }
+    }
+
+    async function initCamera(mode) {
+      const video = document.getElementById(mode + 'Video');
+      const canvas = document.getElementById(mode + 'Canvas');
+      const wrapper = video.parentElement;
+
+      try {
+        currentStream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+        video.srcObject = currentStream;
+
+        video.onloadedmetadata = () => {
+          video.play();
+          wrapper.style.height = (video.videoHeight * (wrapper.offsetWidth / video.videoWidth)) + 'px';
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+
+          if (mode === 'admin') startAdminDetection();
+          if (mode === 'user') startUserRecognition();
+        };
+      } catch (err) {
+        document.getElementById(mode + 'Status').innerHTML = 
+          `<div class="status danger">Camera access denied. Please allow permission.</div>`;
+      }
+    }
+
+    function startAdminDetection() {
+      const video = document.getElementById('adminVideo');
+      const canvas = document.getElementById('adminCanvas');
+      const ctx = canvas.getContext('2d');
+      const detect = async () => {
+        if (video.readyState === 4) {
+          const detections = await faceapi.detectAllFaces(video, new faceapi.TinyFaceDetectorOptions()).withFaceLandmarks();
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          const resized = faceapi.resizeResults(detections, { width: canvas.width, height: canvas.height });
+          faceapi.draw.drawDetections(canvas, resized);
+          faceapi.draw.drawFaceLandmarks(canvas, resized);
+        }
+        requestAnimationFrame(detect);
+      };
+      detect();
+    }
+
+    document.getElementById('captureBtn').onclick = async () => {
+      const name = document.getElementById('studentName').value.trim();
+      if (!name) return document.getElementById('adminStatus').innerHTML = `<div class="status danger">Enter student name</div>`;
+
+      const video = document.getElementById('adminVideo');
+      const detection = await faceapi.detectSingleFace(video).withFaceLandmarks().withFaceDescriptor();
+
+      if (detection) {
+        const labeled = new faceapi.LabeledFaceDescriptors(name, [detection.descriptor]);
+        labeledDescriptors.push(labeled);
+        faceMatcher = new faceapi.FaceMatcher(labeledDescriptors, 0.6);
+
+        localStorage.setItem('faceguard_students', JSON.stringify(labeledDescriptors.map(ld => ({
+          label: ld.label,
+          descriptors: ld.descriptors.map(d => Array.from(d))
+        }))));
+
+        document.getElementById('adminStatus').innerHTML = `<div class="status success">Success: ${name} registered!</div>`;
+        document.getElementById('studentName').value = '';
+        displayRegisteredUsers();
+      } else {
+        document.getElementById('adminStatus').innerHTML = `<div class="status danger">Error: No face detected</div>`;
+      }
+    };
+
+    function displayRegisteredUsers() {
+      const container = document.getElementById('registeredUsers');
+      container.innerHTML = '';
+      labeledDescriptors.forEach((ld) => {
+        const div = document.createElement('div');
+        div.className = 'user-card';
+        div.innerHTML = `<img src="https://i.pravatar.cc/150?u=${ld.label}" alt="${ld.label}"><h4>${ld.label}</h4><small>Registered</small>`;
+        container.appendChild(div);
+      });
+    }
+
+    function startUserRecognition() {
+      const video = document.getElementById('userVideo');
+      const canvas = document.getElementById('userCanvas');
+      const ctx = canvas.getContext('2d');
+      const status = document.getElementById('userStatus');
+      const feedback = document.getElementById('feedback');
+
+      const recognize = async () => {
+        if (video.readyState === 4 && faceMatcher) {
+          const detections = await faceapi.detectAllFaces(video, new faceapi.TinyFaceDetectorOptions())
+            .withFaceLandmarks().withFaceDescriptors();
+
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          const resized = faceapi.resizeResults(detections, { width: canvas.width, height: canvas.height });
+          faceapi.draw.drawDetections(canvas, resized);
+
+          if (detections.length > 0) {
+            const bestMatch = faceMatcher.findBestMatch(detections[0].descriptor);
+            if (bestMatch.label !== 'unknown' && bestMatch.distance < 0.6) {
+              status.innerHTML = `<div class="status success">Success: Welcome, <strong>${bestMatch.label}</strong>!</div>`;
+              feedback.innerHTML = `<div class="status success">Attendance marked: ${new Date().toLocaleString('en-NG')}</div>`;
+              
+              // Save attendance
+              const attendance = JSON.parse(localStorage.getItem('faceguard_attendance') || '[]');
+              const today = new Date().toLocaleDateString('en-NG');
+              const record = {
+                name: bestMatch.label,
+                time: new Date().toLocaleString('en-NG'),
+                date: today
+              };
+              // Avoid duplicate in same session
+              if (!attendance.some(r => r.name === record.name && r.date === today)) {
+                attendance.push(record);
+                localStorage.setItem('faceguard_attendance', JSON.stringify(attendance));
+              }
+              faceapi.draw.drawFaceLandmarks(canvas, resized);
+            }
+          }
+        }
+        requestAnimationFrame(recognize);
+      };
+      recognize();
+    }
+
+    function displayAttendanceLog() {
+      const list = document.getElementById('attendanceList');
+      const noMsg = document.getElementById('noAttendance');
+      const data = JSON.parse(localStorage.getItem('faceguard_attendance') || '[]');
+      
+      if (data.length === 0) {
+        list.innerHTML = '';
+        noMsg.style.display = 'block';
+        return;
+      }
+
+      noMsg.style.display = 'none';
+      list.innerHTML = '';
+      data.reverse().forEach(item => {
+        const div = document.createElement('div');
+        div.className = 'attendance-card';
+        div.innerHTML = `
+          <img src="https://i.pravatar.cc/150?u=${item.name}" alt="${item.name}">
+          <h4>${item.name}</h4>
+          <p><strong>Time:</strong> ${item.time}</p>
+          <small>Date: ${item.date}</small>
+        `;
+        list.appendChild(div);
+      });
+    }
+
+    function clearAttendance() {
+      if (confirm("Clear all attendance records?")) {
+        localStorage.removeItem('faceguard_attendance');
+        displayAttendanceLog();
+      }
+    }
+  </script>
+</body>
+</html>
